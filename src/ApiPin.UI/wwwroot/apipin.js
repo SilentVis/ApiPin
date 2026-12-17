@@ -118,14 +118,68 @@ export function downloadFile(name, contentType, base64) {
 
 export function showMatch(container, index) {
     if (!container) return;
-    const marks = container.querySelectorAll('mark');
-    marks.forEach(m => m.classList.remove('current'));
-    const mark = marks[index];
-    if (mark) {
-        mark.classList.add('current');
-        mark.scrollIntoView({ block: 'center', inline: 'nearest' });
+    container.querySelectorAll('mark.current').forEach(m => m.classList.remove('current'));
+    // A hit that crosses a colour boundary is drawn as several <mark>s with the same number.
+    const pieces = container.querySelectorAll(`mark[data-m="${index}"]`);
+    if (pieces.length === 0) return;
+    pieces.forEach(m => m.classList.add('current'));
+    revealLine(container, pieces[0].closest('.ln'));
+    pieces[0].scrollIntoView({ block: 'center', inline: 'nearest' });
+}
+
+// ---------- code view folding (lines rendered by SyntaxHighlighter.RenderCode) ----------
+
+const codeLines = pre => pre.querySelectorAll(':scope > code > .ln');
+
+// Folds or unfolds line i: hides lines i+1..data-end; unfolding keeps folds nested inside it folded.
+function setFold(lines, i, folded) {
+    const line = lines[i];
+    const end = Number(line?.dataset.end);
+    if (!line || !(end > i)) return;
+    line.classList.toggle('folded', folded);
+    for (let k = i + 1; k <= end && k < lines.length;) {
+        lines[k].hidden = folded;
+        if (!folded && lines[k].classList.contains('folded')) {
+            const inner = Number(lines[k].dataset.end);
+            for (let m = k + 1; m <= inner && m < lines.length; m++) lines[m].hidden = true;
+            k = inner + 1;
+        } else {
+            k++;
+        }
     }
 }
+
+function revealLine(pre, line) {
+    if (!line || !line.hidden) return;
+    const lines = codeLines(pre);
+    const index = Number(line.dataset.n) - 1;
+    for (let k = index - 1; k >= 0; k--) {
+        if (lines[k].classList.contains('folded') && Number(lines[k].dataset.end) >= index) setFold(lines, k, false);
+    }
+}
+
+// Collapse to the first level (folded = true) or expand everything.
+export function foldAll(pre, folded) {
+    if (!pre) return;
+    const lines = codeLines(pre);
+    if (folded) {
+        // Innermost first, so every block is folded and expanding one opens a level at a time.
+        for (let i = lines.length - 1; i >= 0; i--) if (lines[i].dataset.end) setFold(lines, i, true);
+        // Keep the outermost blocks (e.g. the root object) open, so the first level shows.
+        const outer = [...lines].map((line, i) => [line, i]).filter(([line]) => line.dataset.end && !line.hidden).map(([, i]) => i);
+        for (const i of outer) setFold(lines, i, false);
+    } else {
+        for (const line of lines) { line.hidden = false; line.classList.remove('folded'); }
+    }
+}
+
+document.addEventListener('click', e => {
+    const toggle = e.target instanceof Element ? e.target.closest('pre.code .fold') : null;
+    if (!toggle) return;
+    const line = toggle.parentElement;
+    const pre = line.closest('pre.code');
+    setFold(codeLines(pre), Number(line.dataset.n) - 1, !line.classList.contains('folded'));
+});
 
 // ---------- {{variable}} inputs: highlight backdrop alignment and suggestions ----------
 

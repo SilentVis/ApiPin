@@ -134,8 +134,9 @@
     private string _mode = "pretty";
 
     // Rendered markup cache, so typing elsewhere doesn't re-highlight large bodies.
-    private (string? Text, string Search, bool Highlight) _markupKey;
+    private (string? Text, string Search) _markupKey;
     private MarkupString _markup;
+    private int _gutter = 2; // line-number column width, in digits
     private int _matches;
     private int _currentMatch;
     private bool _scrollToMatch;
@@ -183,7 +184,7 @@
     private RenderFragment BodyView(ResponseResult r) => __builder =>
     {
         // Built first: it also updates the match count shown in the toolbar.
-        var showsCode = _kind is BodyKind.Json or BodyKind.Xml or BodyKind.Text || (_kind == BodyKind.Html && _mode != "preview");
+        var showsCode = _kind is BodyKind.Json or BodyKind.Xml or BodyKind.Text or BodyKind.JavaScript || (_kind == BodyKind.Html && _mode != "preview");
         var markup = showsCode ? Markup() : default;
 
         <div class="body-toolbar">
@@ -207,6 +208,8 @@
                         <button class="icon-btn" title="Next (Enter)" disabled="@(_matches == 0)" @onclick="() => MoveMatch(1)">↓</button>
                     }
                     <label class="check compact"><input type="checkbox" checked="@_wrap" @onchange="e => _wrap = e.Value is true" /> Wrap</label>
+                    <button class="icon-btn" title="Collapse all" @onclick="() => FoldAll(true)">⊟</button>
+                    <button class="icon-btn" title="Expand all" @onclick="() => FoldAll(false)">⊞</button>
                 }
             }
             <span class="spacer"></span>
@@ -248,7 +251,7 @@
                 break;
 
             default:
-                <pre class="code @(_wrap ? "wrap" : null)" @ref="_codeElement"><code>@markup</code></pre>
+                <pre class="code lines @(_wrap ? "wrap" : null)" style="--gutter: @(_gutter)ch" @ref="_codeElement"><code>@markup</code></pre>
                 break;
         }
     };
@@ -256,22 +259,15 @@
     private MarkupString Markup()
     {
         var text = ShownText;
-        var highlight = _mode == "pretty";
-        if (ReferenceEquals(_markupKey.Text, text) && _markupKey.Search == _search && _markupKey.Highlight == highlight) return _markup;
+        if (ReferenceEquals(_markupKey.Text, text) && _markupKey.Search == _search) return _markup;
 
-        if (_search.Length > 0)
-        {
-            (var html, _matches) = SyntaxHighlighter.Search(text, _search);
-            _markup = new MarkupString(html);
-        }
-        else
-        {
-            _matches = 0;
-            _markup = new MarkupString(highlight ? SyntaxHighlighter.Highlight(text, _kind) : System.Net.WebUtility.HtmlEncode(text));
-        }
+        // Coloured in both Pretty and Raw; search hits are drawn over the colours.
+        (var html, _matches) = SyntaxHighlighter.RenderCode(text, SyntaxHighlighter.KindOf(_kind), _search);
+        _markup = new MarkupString(html);
+        _gutter = Math.Max(2, (text.Count(c => c == '\n') + 1).ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
         _currentMatch = Math.Min(_currentMatch, Math.Max(0, _matches - 1));
         _scrollToMatch = _matches > 0;
-        _markupKey = (text, _search, highlight);
+        _markupKey = (text, _search);
         return _markup;
     }
 
@@ -303,6 +299,12 @@
         }
     }
 
+    private async Task FoldAll(bool folded)
+    {
+        var module = await Module();
+        await module.InvokeVoidAsync("foldAll", _codeElement, folded);
+    }
+
     private async Task Copy()
     {
         var module = await Module();
@@ -330,6 +332,7 @@
             BodyKind.Xml => ".xml",
             BodyKind.Html => ".html",
             BodyKind.Text => ".txt",
+            BodyKind.JavaScript => ".js",
             BodyKind.Image => "." + (r.ContentType?.Split(';')[0].Split('/').LastOrDefault()?.Split('+')[0] ?? "img"),
             _ => ".bin",
         };

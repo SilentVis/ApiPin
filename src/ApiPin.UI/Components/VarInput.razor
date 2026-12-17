@@ -1,13 +1,12 @@
 @* A text input (or textarea) that highlights {{variables}}: green when defined, red when not, and offers
    suggestions after typing {{. The highlight is a backdrop under a transparent input, kept aligned by apipin.js. *@
-@using System.Net
-@using System.Text
 @using System.Text.Json
 @using ApiPin.Core.Variables
+@using ApiPin.UI.Services
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<div class="var-host @HostClass" data-vars="@NamesJson" @ref="_host">
+<div class="var-host @HostClass @(Coloured ? "syntax" : null)" data-vars="@NamesJson" @ref="_host">
     <div class="var-backdrop" aria-hidden="true">@Highlighted()</div>
     @if (Multiline)
     {
@@ -33,6 +32,11 @@
     [Parameter] public string? HostClass { get; set; }
 
     [Parameter] public bool Multiline { get; set; }
+
+    /// <summary>Language to colour the text as; None leaves it plain.</summary>
+    [Parameter] public SyntaxKind Syntax { get; set; }
+
+    private bool Coloured => Syntax != SyntaxKind.None;
 
     /// <summary>Variables in effect; null turns highlighting and suggestions off.</summary>
     [Parameter] public VariableContext? Variables { get; set; }
@@ -68,21 +72,18 @@
     {
         var text = Value ?? "";
         if (text.Length > MaxHighlightChars) return default; // too big to mirror on every keystroke
-        var sb = new StringBuilder(text.Length + 32);
-        var pos = 0;
+        var refs = new List<SyntaxHighlighter.Overlay>();
         if (Variables is not null)
         {
             foreach (var r in VariableResolver.FindReferences(text))
             {
-                sb.Append(WebUtility.HtmlEncode(text[pos..r.Index]));
                 var cls = Variables.Lookup(r.Name) is not null ? "ok" : r.IsDynamic && VariableResolver.DynamicVariables.ContainsKey(r.Name) ? "dyn" : "bad";
-                sb.Append("<span class=\"var-ref ").Append(cls).Append("\">").Append(WebUtility.HtmlEncode(text.Substring(r.Index, r.Length))).Append("</span>");
-                pos = r.Index + r.Length;
+                refs.Add(new(r.Index, r.Length, "var-ref " + cls));
             }
         }
-        sb.Append(WebUtility.HtmlEncode(text[pos..]));
-        if (Multiline && text.EndsWith('\n')) sb.Append(' '); // keep the last empty line's height
-        return new MarkupString(sb.ToString());
+        var html = SyntaxHighlighter.Highlight(text, Syntax, refs);
+        if (Multiline && text.EndsWith('\n')) html += " "; // keep the last empty line's height
+        return new MarkupString(html);
     }
 
     private Task OnInput(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");

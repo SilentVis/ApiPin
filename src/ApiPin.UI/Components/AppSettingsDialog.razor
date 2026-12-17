@@ -4,6 +4,7 @@
 @inject AppSettingsStore Settings
 @inject TokenService Tokens
 @inject WorkspaceState State
+@inject Overlays Overlays
 
 <div class="modal-backdrop">
     <div class="modal wide app-settings" role="dialog" aria-modal="true" aria-label="Settings" @onkeydown="OnKey">
@@ -83,6 +84,8 @@
         </div>
 
         <div class="modal-actions">
+            <button class="link-btn" @onclick="() => Overlays.Show(Overlay.About)">About ApiPin, logs and updates</button>
+            <span class="spacer"></span>
             <button class="btn" @onclick="OnClose">Cancel</button>
             <button class="btn primary" @onclick="Save">Save</button>
         </div>
