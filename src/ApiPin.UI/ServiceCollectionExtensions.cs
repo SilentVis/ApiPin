@@ -30,6 +30,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(new HistoryStore(HistoryStore.DefaultPath));
         services.AddSingleton<WorkspaceState>();
         services.TryAddSingleton<IPlatformServices, BrowserPlatformServices>();
+        services.TryAddSingleton<IAppHost, BasicAppHost>();
+        services.AddSingleton<UpdateState>();
 
         // Per UI session (one per browser connection in the web host).
         services.AddScoped<DialogService>();

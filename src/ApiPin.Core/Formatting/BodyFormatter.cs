@@ -7,7 +7,7 @@ using System.Xml.Linq;
 
 namespace ApiPin.Core.Formatting;
 
-public enum BodyKind { Empty, Json, Xml, Html, Text, Image, Binary }
+public enum BodyKind { Empty, Json, Xml, Html, Text, Image, Binary, JavaScript }
 
 public static class BodyFormatter
 {
@@ -26,8 +26,13 @@ public static class BodyFormatter
         if (mediaType.Contains("html")) return BodyKind.Html;
         if (mediaType.StartsWith("image/")) return mediaType.Contains("svg") ? BodyKind.Xml : BodyKind.Image;
         if (mediaType.Contains("xml")) return BodyKind.Xml;
-        if (mediaType.StartsWith("text/") || mediaType.Contains("javascript") || mediaType.Contains("x-www-form-urlencoded"))
-            return BodyKind.Text;
+        if (mediaType.Contains("javascript") || mediaType.Contains("ecmascript")) return BodyKind.JavaScript;
+        if (mediaType.Contains("x-www-form-urlencoded")) return BodyKind.Text;
+
+        // Plain text is often JSON from a server that didn't label it: treat it as JSON only if it parses.
+        if (mediaType == "text/plain" && LooksLikeText(body) && LooksLikeJson(Decode(body, contentType)))
+            return BodyKind.Json;
+        if (mediaType.StartsWith("text/")) return BodyKind.Text;
 
         // Unknown or missing type: sniff.
         if (!LooksLikeText(body)) return BodyKind.Binary;
@@ -54,13 +59,29 @@ public static class BodyFormatter
         return encoding.GetString(body);
     }
 
-    /// <summary>Pretty-prints JSON or XML; returns the text unchanged when it can't be parsed.</summary>
+    /// <summary>Pretty-prints JSON, XML or HTML; returns the text unchanged when it can't be formatted.</summary>
     public static string Pretty(string text, BodyKind kind) => kind switch
     {
         BodyKind.Json => TryPrettyJson(text) ?? text,
-        BodyKind.Xml => TryPrettyXml(text) ?? text,
+        BodyKind.Xml => TryPrettyXml(text) ?? MarkupFormatter.TryPretty(text, html: false) ?? text,
+        BodyKind.Html => MarkupFormatter.TryPretty(text, html: true) ?? text,
         _ => text,
     };
+
+    private static bool LooksLikeJson(string text)
+    {
+        var start = text.TrimStart();
+        if (!(start.StartsWith('{') || start.StartsWith('['))) return false;
+        try
+        {
+            using var _ = JsonDocument.Parse(text);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
     public static string? TryPrettyJson(string text)
     {

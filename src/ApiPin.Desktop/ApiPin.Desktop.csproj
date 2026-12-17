@@ -12,6 +12,21 @@
     <ApplicationIcon>Assets\apipin.ico</ApplicationIcon>
     <!-- LibraryImport (DWM title bar colours) generates unsafe marshalling code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Program.Main runs Velopack's install/update hooks before WPF starts. -->
+    <StartupObject>ApiPin.Desktop.Program</StartupObject>
+  </PropertyGroup>
+
+  <!-- Release builds: dotnet publish -r win-x64 (or win-arm64) gives one self-contained ApiPin.exe plus wwwroot. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- WPF and Blazor's reflection-based rendering aren't trim-safe, so the app isn't trimmed. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType>none</DebugType>
+    <!-- Leave referenced projects' .pdb files and packages' XML docs out of the published app. -->
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
 
   <ItemGroup>

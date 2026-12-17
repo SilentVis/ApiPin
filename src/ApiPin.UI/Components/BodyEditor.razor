@@ -1,3 +1,4 @@
+@using ApiPin.UI.Services
 @inject WorkspaceState State
 @inject IPlatformServices Platform
 
@@ -20,7 +21,7 @@
                     <option value="@lang">@(lang == RawLanguage.JavaScript ? "JavaScript" : lang.ToString().ToUpperInvariant())</option>
                 }
             </select>
-            @if (raw.Language is RawLanguage.Json or RawLanguage.Xml)
+            @if (raw.Language is RawLanguage.Json or RawLanguage.Xml or RawLanguage.Html)
             {
                 <button class="btn ghost" @onclick="() => Format(raw)">Format</button>
             }
@@ -40,7 +41,7 @@
 
         case RawBody rawBody:
             <VarInput Multiline="true" HostClass="body-host" Class="code-input body-text" Value="@rawBody.Content" Variables="Variables"
-                      Placeholder="@Placeholder(rawBody.Language)" ValueChanged="v => Set(() => rawBody.Content = v)" />
+                      Syntax="SyntaxOf(rawBody.Language)" Placeholder="@Placeholder(rawBody.Language)" ValueChanged="v => Set(() => rawBody.Content = v)" />
             break;
 
         case FormUrlEncodedBody form:
@@ -94,12 +95,12 @@
                 <div class="graphql-query">
                     <h4 class="section-title">Query</h4>
                     <VarInput Multiline="true" HostClass="body-host" Class="code-input body-text" Value="@graphql.Query" Variables="Variables"
-                              Placeholder="query Order($id: ID!) { order(id: $id) { id status } }" ValueChanged="v => Set(() => graphql.Query = v)" />
+                              Syntax="SyntaxKind.GraphQl" Placeholder="query Order($id: ID!) { order(id: $id) { id status } }" ValueChanged="v => Set(() => graphql.Query = v)" />
                 </div>
                 <div class="graphql-vars">
                     <h4 class="section-title">Variables (JSON)</h4>
                     <VarInput Multiline="true" HostClass="body-host" Class="code-input body-text" Value="@graphql.Variables" Variables="Variables"
-                              Placeholder="{ &quot;id&quot;: &quot;42&quot; }" ValueChanged="v => Set(() => graphql.Variables = v)" />
+                              Syntax="SyntaxKind.Json" Placeholder="{ &quot;id&quot;: &quot;42&quot; }" ValueChanged="v => Set(() => graphql.Variables = v)" />
                     <label class="field stacked">
                         <span>Operation name (optional)</span>
                         <input value="@graphql.OperationName" spellcheck="false" @oninput="e => Set(() => graphql.OperationName = Str(e) is { Length: > 0 } n ? n : null)" />
@@ -161,6 +162,14 @@
         _ => "",
     };
 
+    private static SyntaxKind SyntaxOf(RawLanguage language) => language switch
+    {
+        RawLanguage.Json => SyntaxKind.Json,
+        RawLanguage.Xml or RawLanguage.Html => SyntaxKind.Markup,
+        RawLanguage.JavaScript => SyntaxKind.JavaScript,
+        _ => SyntaxKind.None,
+    };
+
     private void Set(Action change)
     {
         change();
@@ -187,7 +196,12 @@
 
     private void Format(RawBody raw)
     {
-        var pretty = raw.Language == RawLanguage.Json ? BodyFormatter.TryPrettyJson(raw.Content) : BodyFormatter.TryPrettyXml(raw.Content);
+        var pretty = raw.Language switch
+        {
+            RawLanguage.Json => BodyFormatter.TryPrettyJson(raw.Content),
+            RawLanguage.Xml => BodyFormatter.TryPrettyXml(raw.Content),
+            _ => MarkupFormatter.TryPretty(raw.Content, html: true),
+        };
         if (pretty is null)
         {
             _formatError = $"The body is not valid {raw.Language.ToString().ToUpperInvariant()}, so it was left as is.";

@@ -1,0 +1,70 @@
+@* Version, environment, folders and updates. *@
+@using System.Runtime.InteropServices
+@inject IAppHost Host
+@inject UpdateState Updates
+@inject Overlays Overlays
+@implements IDisposable
+
+<div class="modal-backdrop" @onclick="Overlays.Close">
+    <div class="modal about" role="dialog" aria-modal="true" aria-label="About ApiPin" @onclick:stopPropagation="true" @onkeydown="OnKey">
+        <div class="about-head">
+            <img src="_content/ApiPin.UI/icon.svg" alt="" class="about-mark" />
+            <div>
+                <h3>ApiPin @AppVersion.Display</h3>
+                <p class="muted">A lightweight, local-first client for the APIs you build.</p>
+            </div>
+        </div>
+
+        <table class="table about-table">
+            <tbody>
+                <tr><td>Version</td><td class="mono">@AppVersion.Display@(AppVersion.Commit is { } c ? $" ({c})" : "")</td></tr>
+                <tr><td>Host</td><td>@Host.HostName</td></tr>
+                <tr><td>.NET</td><td class="mono">@RuntimeInformation.FrameworkDescription · @RuntimeInformation.ProcessArchitecture</td></tr>
+                <tr><td>OS</td><td class="mono">@RuntimeInformation.OSDescription</td></tr>
+                @if (Host.WebViewVersion is { } webView)
+                {
+                    <tr><td>WebView2</td><td class="mono">@webView</td></tr>
+                }
+                <tr>
+                    <td>App data</td>
+                    <td><span class="mono wrap">@BasicAppHost.DataFolder</span> <button class="link-btn" @onclick="() => Host.OpenFolder(BasicAppHost.DataFolder)">Open</button></td>
+                </tr>
+                <tr>
+                    <td>Logs</td>
+                    <td><span class="mono wrap">@Host.LogsFolder</span> <button class="link-btn" @onclick="() => Host.OpenFolder(Host.LogsFolder)">Open logs folder</button></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="inline about-update">
+            @if (Updates.ReadyVersion is { } ready)
+            {
+                <button class="btn primary" @onclick="Updates.Restart">Restart to update to @ready</button>
+            }
+            else
+            {
+                <button class="btn" disabled="@(Updates.Checking || !Host.SupportsUpdates)" @onclick="() => Updates.CheckAsync()">Check for updates</button>
+            }
+            <span class="muted">@(Updates.Status ?? (Host.SupportsUpdates ? "ApiPin checks for updates when it starts." : "Updates come with the installed desktop app."))</span>
+        </div>
+
+        <div class="modal-actions">
+            <span class="muted about-links">Releases and source: github.com/SilentVis/ApiPin</span>
+            <span class="spacer"></span>
+            <button class="btn" @onclick="Overlays.Close">Close</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    protected override void OnInitialized() => Updates.Changed += OnChanged;
+
+    public void Dispose() => Updates.Changed -= OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") Overlays.Close();
+    }
+}
